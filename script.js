@@ -1,42 +1,76 @@
-const btn = document.getElementById("fetch-button");
-const clk = document.getElementById("click-count");
-const res = document.getElementById("results");
 
-let cnt = 0;
-let time = null;
+const button = document.getElementById("fetch-button");
+const count = document.getElementById("click-count");
+const results = document.getElementById("results");
 
-btn.addEventListener("click", () => {
-	if (!time) {
-		time = setTimeout(() => {
-			clk.textContent = cnt;
-			if(cnt>5){
-				cnt-=5;
-				while (cnt--) {
-					fetchData();
-				}
-			}
-			alert("Too many API calls. Please wait and try again.");
-			cnt = 0;
-			
-			time = null;
-		}, 10000);
-	}
+let clickCount = 0;
+let requestQueue = [];
+let requestTimes = [];
+let resetTimer;
 
-	cnt++;
-	
+button.addEventListener("click", () => {
+    clickCount++;
+    count.textContent = clickCount;
 
-	if (cnt <= 5) {
-		clk.textContent = cnt;
-		fetchData();
-	} 
-		
-	
+    // Reset count after 10 seconds
+    clearTimeout(resetTimer);
+    resetTimer = setTimeout(() => {
+        clickCount = 0;
+        count.textContent = 0;
+    }, 10000);
+
+    // Alert if more than 5 clicks
+    if (clickCount > 5) {
+        alert("Too many API calls. Please wait and try again.");
+    }
+
+    // Add request to queue
+    requestQueue.push(fetchData);
+
+    processQueue();
 });
 
-async function fetchData() {
-	const resp = await fetch("https://jsonplaceholder.typicode.com/todos/1");
-	const data = await resp.json();
-	const pt = document.createElement("p");
-	pt.textContent = JSON.stringify(data);
-	res.appendChild(pt);
+function fetchData() {
+    return fetch("https://jsonplaceholder.typicode.com/todos/1")
+        .then(response => response.json())
+        .then(data => {
+            results.innerHTML += `
+                <p>
+                    <strong>ID:</strong> ${data.id}<br>
+                    <strong>Title:</strong> ${data.title}<br>
+                    <strong>Completed:</strong> ${data.completed}
+                </p>
+            `;
+        })
+        .catch(error => {
+            console.error("API Error:", error);
+        });
+}
+
+function processQueue() {
+    if (requestQueue.length === 0) return;
+
+    const now = Date.now();
+
+    // Remove requests older than 10 seconds
+    requestTimes = requestTimes.filter(
+        time => now - time < 10000
+    );
+
+    if (requestTimes.length < 5) {
+        const request = requestQueue.shift();
+
+        requestTimes.push(Date.now());
+
+        // Execute API request using Promise
+        Promise.resolve()
+            .then(() => request())
+            .finally(() => {
+                processQueue();
+            });
+    } else {
+        const waitTime = 10000 - (now - requestTimes[0]);
+
+        setTimeout(processQueue, waitTime);
+    }
 }
