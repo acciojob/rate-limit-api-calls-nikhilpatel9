@@ -8,6 +8,13 @@ let time = null;
 btn.addEventListener("click", () => {
 	if (!time) {
 		time = setTimeout(() => {
+			if(cnt>5){
+				cnt-=5;
+				while (cnt--) {
+					fetchData();
+				}
+			}
+			alert("Too many API calls. Please wait and try again.");
 			cnt = 0;
 			clk.textContent = cnt;
 			time = null;
@@ -19,9 +26,9 @@ btn.addEventListener("click", () => {
 
 	if (cnt <= 5) {
 		fetchData();
-	} else {
-		alert("Too many API calls. Please wait and try again.");
-	}
+	} 
+		
+	
 });
 
 async function fetchData() {
