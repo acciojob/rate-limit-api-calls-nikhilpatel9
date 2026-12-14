@@ -23,6 +23,8 @@ btn.addEventListener("click",()=>{
 	if(cnt<=5){
 		clk.textContent=cnt;
 		fetchData();
+	}else{
+		alert("Too many API calls. Please wait and try again.")
 	}
 })
 
