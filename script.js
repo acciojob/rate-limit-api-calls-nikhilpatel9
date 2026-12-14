@@ -5,7 +5,7 @@ const res=document.getElementById("results");
 let cnt=0;
 let time=false;
 btn.addEventListener("click",()=>{
-	cnt++;
+	
 	if(!time){
 		time=true;
 	time=setTimeout(()=>{
@@ -19,7 +19,7 @@ btn.addEventListener("click",()=>{
 	},10000);
 		cnt=0;
 	}
-	
+	cnt++;
 	if(cnt<=5){
 		clk.textContent=cnt;
 		fetchData();
