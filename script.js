@@ -1,76 +1,79 @@
+const btn = document.getElementById("fetch-button");
+const clk = document.getElementById("click-count");
+const res = document.getElementById("results");
 
-const button = document.getElementById("fetch-button");
-const count = document.getElementById("click-count");
-const results = document.getElementById("results");
+const MAX_CALLS = 5;
+const WINDOW_MS = 10000;
+const RATE_MS = 1000;
 
-let clickCount = 0;
-let requestQueue = [];
-let requestTimes = [];
-let resetTimer;
+let count = 0;
+let windowTimer = null;
+let alerted = false;
 
-button.addEventListener("click", () => {
-    clickCount++;
-    count.textContent = clickCount;
+// Shared limiter state: timestamps of recent calls
+const callTimes = [];
+const pending = [];
+let pumping = false;
 
-    // Reset count after 10 seconds
-    clearTimeout(resetTimer);
-    resetTimer = setTimeout(() => {
-        clickCount = 0;
-        count.textContent = 0;
-    }, 10000);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-    // Alert if more than 5 clicks
-    if (clickCount > 5) {
-        alert("Too many API calls. Please wait and try again.");
-    }
-
-    // Add request to queue
-    requestQueue.push(fetchData);
-
-    processQueue();
-});
-
-function fetchData() {
-    return fetch("https://jsonplaceholder.typicode.com/todos/1")
-        .then(response => response.json())
-        .then(data => {
-            results.innerHTML += `
-                <p>
-                    <strong>ID:</strong> ${data.id}<br>
-                    <strong>Title:</strong> ${data.title}<br>
-                    <strong>Completed:</strong> ${data.completed}
-                </p>
-            `;
-        })
-        .catch(error => {
-            console.error("API Error:", error);
-        });
+function limitedFetch() {
+  return new Promise((resolve) => {
+    pending.push(resolve);
+    pump();
+  });
 }
 
-function processQueue() {
-    if (requestQueue.length === 0) return;
-
+async function pump() {
+  if (pumping) return;
+  pumping = true;
+  while (pending.length) {
     const now = Date.now();
-
-    // Remove requests older than 10 seconds
-    requestTimes = requestTimes.filter(
-        time => now - time < 10000
-    );
-
-    if (requestTimes.length < 5) {
-        const request = requestQueue.shift();
-
-        requestTimes.push(Date.now());
-
-        // Execute API request using Promise
-        Promise.resolve()
-            .then(() => request())
-            .finally(() => {
-                processQueue();
-            });
-    } else {
-        const waitTime = 10000 - (now - requestTimes[0]);
-
-        setTimeout(processQueue, waitTime);
+    while (callTimes.length && now - callTimes[0] >= RATE_MS) callTimes.shift();
+    if (callTimes.length >= MAX_CALLS) {
+      await sleep(RATE_MS - (now - callTimes[0]));
+      continue;
     }
+    callTimes.push(Date.now());
+    const resolve = pending.shift();
+    fetchData().then(resolve);
+  }
+  pumping = false;
+}
+
+btn.addEventListener("click", () => {
+  if (!windowTimer) {
+    windowTimer = setTimeout(() => {
+      count = 0;
+      clk.textContent = count;
+      windowTimer = null;
+      alerted = false;
+    }, WINDOW_MS);
+  }
+
+  count++;
+  clk.textContent = count;
+
+  if (count <= MAX_CALLS) {
+    limitedFetch(); // immediate
+  } else {
+    if (!alerted) {
+      alerted = true;
+      setTimeout(() => alert("Too many API calls. Please wait and try again."), 0);
+    }
+    // Held until the window resets, then released through the same limiter
+    setTimeout(limitedFetch, Math.max(0, WINDOW_MS - 0));
+  }
+});
+
+async function fetchData() {
+  try {
+    const resp = await fetch("https://jsonplaceholder.typicode.com/todos/1");
+    const data = await resp.json();
+    const p = document.createElement("p");
+    p.textContent = JSON.stringify(data);
+    res.appendChild(p);
+  } catch (e) {
+    console.error(e);
+  }
 }
